@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>블럭블라스트</title>
+<style>
+  body {
+    margin: 0;
+    font-family: "Noto Sans KR", sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    height: 100vh;
+    padding-top: 20px;
+  }
+  h1 {
+    color: #38bdf8;
+    margin-bottom: 10px;
+  }
+  #controls {
+    margin-bottom: 10px;
+  }
+  select, button {
+    background: #38bdf8;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 12px;
+    color: #0f172a;
+    font-weight: bold;
+    cursor: pointer;
+    margin: 4px;
+  }
+  #board {
+    display: grid;
+    gap: 4px;
+    width: 90vw;
+    max-width: 420px;
+    aspect-ratio: 1/1;
+    background: #1e293b;
+    border-radius: 10px;
+    padding: 4px;
+  }
+  .cell {
+    border-radius: 5px;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  .cell:hover { transform: scale(1.1); }
+  .c-0 { background:#ef4444; }
+  .c-1 { background:#f97316; }
+  .c-2 { background:#eab308; }
+  .c-3 { background:#22c55e; }
+  .c-4 { background:#3b82f6; }
+  #info {
+    margin-top: 10px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+  <h1>🧩 블럭블라스트</h1>
+  <div id="controls">
+    <label>크기:</label>
+    <select id="sizeSel">
+      <option value="8">8x8</option>
+      <option value="10" selected>10x10</option>
+      <option value="12">12x12</option>
+    </select>
+    <button id="restart">시작</button>
+    <button id="undo" disabled>되돌리기</button>
+  </div>
+  <div id="board"></div>
+  <div id="info">
+    <div>점수: <span id="score">0</span></div>
+    <div>남은 블럭: <span id="remain">0</span></div>
+    <div id="hint">“시작” 버튼을 눌러주세요.</div>
+  </div>
+
+<script>
+(function(){
+  let SIZE = 10, COLORS = 5, grid = [], score = 0, prevState = null;
+  const boardEl = document.getElementById('board');
+  const scoreEl = document.getElementById('score');
+  const remainEl = document.getElementById('remain');
+  const hintEl = document.getElementById('hint');
+  const undoBtn = document.getElementById('undo');
+  const restartBtn = document.getElementById('restart');
+  const sizeSel = document.getElementById('sizeSel');
+
+  function init(size){
+    SIZE = size;
+    grid = Array.from({length:SIZE}, ()=>Array.from({length:SIZE},()=>Math.floor(Math.random()*COLORS)));
+    score = 0;
+    prevState = null;
+    undoBtn.disabled = true;
+    updateUI();
+  }
+
+  function render(){
+    boardEl.style.gridTemplateColumns = `repeat(${SIZE}, 1fr)`;
+    boardEl.innerHTML = '';
+    for(let r=0;r<SIZE;r++){
+      for(let c=0;c<SIZE;c++){
+        const val = grid[r][c];
+        const div = document.createElement('div');
+        div.className = 'cell';
+        div.dataset.r=r; div.dataset.c=c;
+        if(val!==null) div.classList.add('c-'+val);
+        div.addEventListener('click', onCellClick);
+        boardEl.appendChild(div);
+      }
+    }
+  }
+
+  function onCellClick(e){
+    const r = +e.target.dataset.r, c = +e.target.dataset.c;
+    if(grid[r][c]===null) return;
+    const group = flood(r,c,grid[r][c]);
+    if(group.length<2) return;
+    prevState={grid:clone(grid),score}; undoBtn.disabled=false;
+    group.forEach(([rr,cc])=>grid[rr][cc]=null);
+    score += (group.length-1)**2;
+    drop(); shift(); updateUI();
+    if(countRemain()===0) alert('모든 블럭을 제거했습니다! 🎉 다시 시작하세요!');
+  }
+
+  function flood(sr,sc,color){
+    const visited = Array.from({length:SIZE},()=>Array(SIZE).fill(false));
+    const stack=[[sr,sc]], res=[];
+    while(stack.length){
+      const [r,c]=stack.pop();
+      if(r<0||r>=SIZE||c<0||c>=SIZE||visited[r][c]||grid[r][c]!==color) continue;
+      visited[r][c]=true; res.push([r,c]);
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr,dc])=>stack.push([r+dr,c+dc]));
+    }
+    return res;
+  }
+
+  function drop(){
+    for(let c=0;c<SIZE;c++){
+      let write=SIZE-1;
+      for(let r=SIZE-1;r>=0;r--){
+        if(grid[r][c]!==null){grid[write][c]=grid[r][c]; if(write!==r)grid[r][c]=null; write--;}
+      }
+      for(let r=write;r>=0;r--) grid[r][c]=null;
+    }
+  }
+
+  function shift(){
+    let write=0;
+    for(let c=0;c<SIZE;c++){
+      if(grid.every(row=>row[c]===null)) continue;
+      if(write!==c){
+        for(let r=0;r<SIZE;r++){grid[r][write]=grid[r][c];grid[r][c]=null;}
+      }
+      write++;
+    }
+  }
+
+  function clone(g){return g.map(row=>row.slice());}
+  function countRemain(){return grid.flat().filter(v=>v!==null).length;}
+
+  function updateUI(){
+    render();
+    scoreEl.textContent=score;
+    remainEl.textContent=countRemain();
+    hintEl.textContent='같은 색 블럭 두 개 이상을 눌러 제거해보세요!';
+  }
+
+  undoBtn.onclick=()=>{
+    if(!prevState) return;
+    grid=clone(prevState.grid); score=prevState.score; prevState=null;
+    undoBtn.disabled=true; updateUI();
+  };
+  restartBtn.onclick=()=>init(+sizeSel.value);
+  sizeSel.onchange=()=>init(+sizeSel.value);
+})();
+</script>
+</body>
+</html>
